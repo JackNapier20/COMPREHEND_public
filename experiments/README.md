@@ -1,5 +1,14 @@
 # EvalTree k-sensitivity experiment
 
+On branch `codex/evaltree-mpnet`, EvalTree construction uses
+`all-mpnet-base-v2` instead of `all-MiniLM-L6-v2`. Capability annotations,
+K-means settings, summary prompts/models and evaluation embeddings are unchanged.
+Constructed trees record `config.clustering_embedding_model`; comparison and
+ablation runners reject previous MiniLM or unsigned tree caches. Use a new output
+directory for the MPNet comparison to preserve the earlier baseline. Shared leaf
+annotation caches and Blossom outputs remain compatible. No experiments are
+launched merely by checking out this branch.
+
 This experiment addresses the reviewer concern that EvalTree was evaluated
 only with `k=2`. Here, `k` is the maximum number of child clusters produced by
 each recursive K-means split; it is not the number of leaves in a final cluster.

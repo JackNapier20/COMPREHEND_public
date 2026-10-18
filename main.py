@@ -27,7 +27,7 @@ from evaluation.evaluate import evaluate_tree_file
 from evaluation.simple_eval import evaluate_common_summary, promote_to_next_level, propagate_attrs_up, record_stat, reassign
 from tree import Tree, Level
 from evaltree.annotate import annotate_tree
-from evaltree.clustering import RecursiveKMeans, build_hierarchy
+from evaltree.clustering import CLUSTERING_EMBEDDING_MODEL, RecursiveKMeans, build_hierarchy
 from evaltree.summarize import summarize_tree
 from evaltree.evaluate import run_evaluation_on_tree as run_evaltree_evaluation
 from retrieval.blossom_matching import get_nearest_neighbors_blossom
@@ -105,6 +105,8 @@ def _tree_config(method: str) -> dict:
            "evaluation": MODEL_CONFIG["evaluation"]}
     if method == "blossom":
         cfg["blossom"] = MODEL_CONFIG["blossom"]
+    elif method == "evaltree":
+        cfg["clustering_embedding_model"] = CLUSTERING_EMBEDDING_MODEL
     return cfg
 
 

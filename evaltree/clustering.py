@@ -8,13 +8,16 @@ from evaltree.branching import split_count
 from tree import Level, Node, Tree
 
 
+CLUSTERING_EMBEDDING_MODEL = 'all-mpnet-base-v2'
+
+
 class RecursiveKMeans:
     def __init__(self, max_children=2, min_samples=1, max_depth=50):
         split_count(2, max_children)
         self.max_children = max_children
         self.min_samples = min_samples
         self.max_depth = max_depth
-        self.model = SentenceTransformer('all-MiniLM-L6-v2')
+        self.model = SentenceTransformer(CLUSTERING_EMBEDDING_MODEL)
 
     def embed(self, texts):
         return self.model.encode(texts)

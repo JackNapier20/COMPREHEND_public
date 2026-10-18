@@ -32,6 +32,7 @@ from experiments.reporting import collect_result, write_reports
 from main import API_KEYS, MODEL_CONFIG
 from llm_utils import GEMMA_REQUEST_VERSION
 from tree import Tree
+from evaltree.clustering import CLUSTERING_EMBEDDING_MODEL
 from common_summary_generation.prompt_variants import CURRENT_VARIANT, VALID_VARIANTS
 
 
@@ -243,7 +244,13 @@ def build_trees(
     capability_base = build_capability_cache(source, output_dir, config, overwrite)
     for k in k_values:
         path = output_dir / f"evaltree_k{k}.json"
-        expected = {**config, "method": "evaltree", "k": k}
+        expected = {**config, "method": "evaltree", "k": k,
+                    "clustering_embedding_model": CLUSTERING_EMBEDDING_MODEL}
+        if path.exists() and not overwrite and not _is_compatible(path, expected):
+            raise RuntimeError(
+                f"Existing EvalTree output is incompatible with the current clustering model: {path}; "
+                "use a new output directory to preserve the baseline, or explicitly --overwrite."
+            )
         if overwrite or not _is_complete(path, expected):
             tree = Tree.load(capability_base)
             tree.config = expected

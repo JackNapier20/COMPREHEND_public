@@ -22,7 +22,7 @@ from evaluation.simple_eval import (
     record_stat,
 )
 from evaltree.annotate import annotate_tree
-from evaltree.clustering import RecursiveKMeans, build_hierarchy
+from evaltree.clustering import CLUSTERING_EMBEDDING_MODEL, RecursiveKMeans, build_hierarchy
 from evaltree.evaluate import run_evaluation_on_tree
 from evaltree.summarize import summarize_tree
 from main import API_KEYS, MODEL_CONFIG
@@ -281,6 +281,7 @@ def run_evaltree(
     score_file: Path | None = None,
 ) -> Path:
     summary_provider = MODEL_CONFIG["summary_generation"]
+    tree.config["clustering_embedding_model"] = CLUSTERING_EMBEDDING_MODEL
     if summary_provider == "claude":
         fallback_policy = "claude-sonnet-4-6 retries=3, then gpt-4o-mini"
     elif summary_provider == "together":
@@ -355,6 +356,8 @@ def run_ablation(
         "source_sha256": _sha256(base_json),
         **config,
     }
+    if config["method"] == "evaltree":
+        identity["clustering_embedding_model"] = CLUSTERING_EMBEDDING_MODEL
     if output_path.exists() and not overwrite:
         tree = Tree.load(output_path)
         mismatches = {
