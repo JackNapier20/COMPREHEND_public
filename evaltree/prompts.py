@@ -1,5 +1,7 @@
 """Prompts for the EvalTree pipeline (gerund-phrase annotation + summaries)."""
 
+import os
+
 # Stage 1: leaf annotation
 ANNOTATION_SYSTEM = "You are an expert at analyzing Large Language Model capabilities."
 ANNOTATION_PROMPT = """Given an instruction and its corresponding response, summarize the specific skills or capabilities needed to fulfill the instruction effectively. 
@@ -11,13 +13,24 @@ Response: {response}
 Capability:"""
 
 # Stage 2: cluster description (recursive summary)
+# Match the COMPREHEND condition's mean non-leaf word count (paper, Table 2).
+# Rounded Claude targets: WB Dissimilar/Reasoning/Creative = 20/20/22;
+# UF Dissimilar/Reasoning/Creative = 7/6/8. Set before starting the process.
+SUMMARY_TARGET_WORDS = int(os.environ.get("EVALTREE_SUMMARY_TARGET_WORDS", "22"))
+if SUMMARY_TARGET_WORDS < 1:
+    raise ValueError("EVALTREE_SUMMARY_TARGET_WORDS must be a positive integer")
+
 SUMMARY_SYSTEM = "You are an expert at identifying common patterns in skills and capabilities."
-SUMMARY_PROMPT = """Given a set of phrases that describe skills or capabilities, generate a high-level, generic gerund phrase that categorizes the collective set of skills or capabilities.
-The summary should be broad and abstract, capturing the overarching domain rather than the specific details. Do NOT simply enumerate the descriptions or create a union of them using 'and'.
-The output should be a single, broad gerund phrase (e.g., "Analyzing data" or "Writing code").
+SUMMARY_PROMPT = f"""Given a set of descriptions of skills or capabilities, generate one expanded capability description that serves as a category for the collective set.
+
+Describe the overarching skill and its scope so that a reader can understand the kinds of tasks represented by this cluster. Use the available word budget to express relevant task, domain, or output characteristics supported by the descriptions. Generalize details that vary across the cluster while retaining the common meaning. Do NOT simply enumerate the descriptions or create a union of separate capabilities using 'and'.
+
+Length requirement: Aim for approximately {SUMMARY_TARGET_WORDS} words in the capability description itself. Write a developed description rather than a short category label when the inputs support it. Use the budget for meaningful description, not repetition, generic praise, or filler. Do not invent tasks, domains, purposes, or constraints to reach the target length; if the available descriptions support little detail, express their general capability as fully as the evidence allows.
+
+Write a single, self-contained gerund phrase beginning with an '-ing' action verb. The result should describe a capability, not answer the underlying tasks or explain your reasoning. Return only the capability description, with no heading, quotation marks, word count, or commentary.
 
 Descriptions:
-{descriptions}
+{{descriptions}}
 
 Summary Capability:"""
 
