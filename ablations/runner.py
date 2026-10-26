@@ -33,6 +33,8 @@ from tree import Level, Node, Tree
 from visualisation.visualise_helper import generate_dag_json_from_tree
 
 
+ASSIGNMENT_SCORING_VERSION = "required-construction-score-v1"
+
 ABLATIONS = {
     1: dict(method="blossom", leaf_type="raw", custom=True),
     2: dict(method="blossom", leaf_type="raw", custom=False),
@@ -130,6 +132,8 @@ def run_blossom(
     score_file: Path | None = None,
     collect_internal_metrics: bool = True,
 ) -> Path:
+    if reassign_nodes:
+        tree.config["assignment_scoring_version"] = ASSIGNMENT_SCORING_VERSION
     prepare_leaves(tree, leaf_type)
     level_idx = len(tree.levels) - 1
     while len(tree.levels[level_idx].nodes) > 1:
@@ -200,7 +204,9 @@ def run_blossom(
             tree.dump(output_path)
 
         if progress["phase"] == "specificity":
-            if collect_internal_metrics:
+            # Reassignment consumes the legacy specificity score even when
+            # optional split faithfulness/informativeness metrics are disabled.
+            if collect_internal_metrics or reassign_nodes:
                 evaluate_common_summary(
                     tree,
                     level_idx,
@@ -208,6 +214,7 @@ def run_blossom(
                     model_name=MODEL_CONFIG["evaluation"],
                     api_keys=API_KEYS,
                     checkpoint_path=output_path,
+                    eval_faith_info=collect_internal_metrics,
                 )
             progress["phase"] = "promote"
             tree.dump(output_path)
@@ -358,6 +365,8 @@ def run_ablation(
     }
     if config["method"] == "evaltree":
         identity["clustering_embedding_model"] = CLUSTERING_EMBEDDING_MODEL
+    elif config.get("reassign", True):
+        identity["assignment_scoring_version"] = ASSIGNMENT_SCORING_VERSION
     if output_path.exists() and not overwrite:
         tree = Tree.load(output_path)
         mismatches = {

@@ -55,3 +55,23 @@ across all nine conditions. EvalTree's redundant internal judging is skipped
 by default because it does not affect construction; every condition still
 uses the same post-hoc evaluator. Pass `--with-evaltree-internal-eval` only
 when those unused in-pipeline fields are required.
+
+`--skip-blossom-internal-metrics` skips only optional diagnostic metrics.
+A1-A4 still compute the construction entailment scores required for
+regeneration and assignment. Assignment retains the original legacy score
+(the mean of node-to-summary and outsider-to-summary entailment), with
+threshold 0.7; it is not the post-hoc specificity gap. Assignment-enabled
+outputs now record `assignment_scoring_version`, so older affected trees
+cannot be silently reused. Use a fresh output directory to preserve them.
+
+The targeted WB256/UF256 correction run is resumable:
+
+```bash
+python -m experiments.assignment_rerun \
+  --project /absolute/path/to/COMPREHEND_public \
+  --output /absolute/path/to/COMPREHEND_public/ablation_outputs/assignment_fixed
+```
+
+It rebuilds A1-A4 with strict Claude generation and OpenAI evaluation,
+retains A5-A9 from the completed MPNet results, and reports scores, ordinary
+standard errors, summary word lengths, and verified assignment-edge counts.

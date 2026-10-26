@@ -468,8 +468,10 @@ def evaluate_common_summary(tree: Tree, level_idx: int, eval_specificity=False, 
         
         if eval_specificity:
             if (not force
-                    and node.specificity_faithfulness is not None
-                    and node.specificity_informativeness is not None):
+                    and node.specificity is not None
+                    and (not eval_faith_info or (
+                        node.specificity_faithfulness is not None
+                        and node.specificity_informativeness is not None))):
                 continue
             # partner_idx = node.third
             # partner_node = level_obj.nodes[partner_idx] if partner_idx is not None else None

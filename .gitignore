@@ -19,6 +19,7 @@ __pycache__/
 *.pyc
 myvenv/
 myenv/
+.venv/
 
 # OS noise
 .DS_Store
