@@ -3,6 +3,8 @@ import re
 import tempfile
 import threading
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -118,6 +120,40 @@ class GemmaGenerationTests(unittest.TestCase):
         self.assertIn("output-token limit", str(failure.exception.__cause__))
         self.assertIn("unfinished summary", str(failure.exception.__cause__))
         client.close.assert_called_once()
+
+    @patch("llm_utils.OpenAI")
+    def test_capped_main_idea_keeps_first_line_and_logs_leaf_on_resume(self, openai):
+        client = openai.return_value
+        client.chat.completions.create.return_value = SimpleNamespace(
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="\n Email headline \n\n More advice."),
+                finish_reason="length",
+            )],
+        )
+        tree = Tree(levels=[Level(level=0, nodes=[
+            Node(id=2, prompt="Other task", mainIdea="Saved idea"),
+            Node(id=137, prompt="Email task"),
+        ])])
+        with tempfile.TemporaryDirectory() as tmp_dir, redirect_stdout(StringIO()) as log:
+            checkpoint = Path(tmp_dir) / "partial.json"
+            tree.dump(checkpoint)
+            resumed = Tree.load(checkpoint)
+            self.assertEqual(extract_main_ideas(
+                resumed.levels[0].nodes, llm_model_name="gemma",
+                api_keys={"gemma": self.config},
+                checkpoint_callback=lambda: resumed.dump(checkpoint),
+            ), ["Saved idea", "Email headline"])
+            self.assertEqual(
+                [node.mainIdea for node in Tree.load(checkpoint).levels[0].nodes],
+                ["Saved idea", "Email headline"],
+            )
+        self.assertIn("leaf_id=137 finish_reason=length", log.getvalue())
+        client.chat.completions.create.assert_called_once()
+        request = client.chat.completions.create.call_args.kwargs
+        self.assertEqual(request["max_tokens"], 256)
+        self.assertTrue(request["messages"][0]["content"].endswith(
+            "in one short sentence.\nReturn only that sentence.\nText:\nEmail task"
+        ))
 
     @patch("retrieval.blossom_matching.gemma_chat_text")
     def test_main_idea_dispatch_bounds_batch_and_single_outputs(self, generate):

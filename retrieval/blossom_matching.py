@@ -95,7 +95,8 @@ def _parse_main_idea_batch(raw: str, expected: int) -> list[str] | None:
     return None
 
 
-def _extract_main_idea_llm(text, batch_size: int = 8, llm_model_name: str = "openai", api_keys: dict = None):
+def _extract_main_idea_llm(text, batch_size: int = 8, llm_model_name: str = "openai",
+                           api_keys: dict = None, *, leaf_ids: list[int] | None = None):
     """Call the LLM to extract main idea(s).
 
     - If `text` is a string: returns a single string.
@@ -113,9 +114,11 @@ def _extract_main_idea_llm(text, batch_size: int = 8, llm_model_name: str = "ope
         for start in range(0, len(text), batch_size):
             print(f"Extracting main ideas for batch {start} to {min(start + batch_size, len(text))}...")
             chunk = text[start:start + batch_size]
+            chunk_ids = leaf_ids[start:start + batch_size] if leaf_ids is not None else None
             if llm_model_name == "gemma" and len(chunk) == 1:
                 out.append(_extract_main_idea_llm(
                     chunk[0], llm_model_name=llm_model_name, api_keys=api_keys,
+                    leaf_ids=chunk_ids,
                 ).strip())
                 continue
             payload = json.dumps({"texts": chunk}, ensure_ascii=False)
@@ -202,8 +205,9 @@ def _extract_main_idea_llm(text, batch_size: int = 8, llm_model_name: str = "ope
                         batch_size=batch_size,
                         llm_model_name=llm_model_name,
                         api_keys=api_keys,
+                        leaf_ids=chunk_ids[index:index + 1] if chunk_ids else None,
                     ).strip()
-                    for item in chunk
+                    for index, item in enumerate(chunk)
                 ]
 
             out.extend(parsed)
@@ -253,10 +257,20 @@ def _extract_main_idea_llm(text, batch_size: int = 8, llm_model_name: str = "ope
             ],
         )
     elif llm_model_name == "gemma":
+        def first_main_idea_line(response: str) -> str:
+            leaf_id = leaf_ids[0] if leaf_ids else "unknown"
+            print(
+                f"Gemma main-idea fallback: leaf_id={leaf_id} "
+                "finish_reason=length, keeping first nonempty line.",
+                flush=True,
+            )
+            return response.splitlines()[0].strip()
+
         return gemma_chat_text(
             api_keys["gemma"],
             max_tokens=min(256, int(api_keys["gemma"].get("main_idea_max_tokens", 1024))),
             messages=gemma_main_idea_messages(text),
+            on_truncated=first_main_idea_line,
         )
     elif llm_model_name == "gemini":
         client = OpenAI(
@@ -315,11 +329,13 @@ def extract_main_ideas(nodes, *, llm_model_name="openai", api_keys=None,
     starts = range(0, len(missing_texts), batch_size)
 
     def extract(start):
+        end = start + batch_size
         return _extract_main_idea_llm(
-            missing_texts[start:start + batch_size],
+            missing_texts[start:end],
             batch_size=batch_size,
             llm_model_name=llm_model_name,
             api_keys=api_keys,
+            leaf_ids=[nodes[pos].id for pos in missing_positions[start:end]],
         )
 
     def save_batch(start, extracted):

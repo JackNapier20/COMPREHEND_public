@@ -6,6 +6,7 @@ import os
 import signal
 import threading
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 
 from openai import OpenAI, Timeout
@@ -93,7 +94,9 @@ def anthropic_text(client, *, attempts: int = 3, **request) -> str:
 
 def openai_chat_text(client, *, attempts: int = 3,
                      timeout_seconds: float | None = None,
-                     reject_truncated: bool = False, **request) -> str:
+                     reject_truncated: bool = False,
+                     on_truncated: Callable[[str], str] | None = None,
+                     **request) -> str:
     """Return OpenAI-compatible chat text with bounded empty/error retries."""
     last_error = None
     for attempt in range(1, attempts + 1):
@@ -107,6 +110,8 @@ def openai_chat_text(client, *, attempts: int = 3,
             text = (choice.message.content or "").strip()
             if text:
                 if reject_truncated and getattr(choice, "finish_reason", None) == "length":
+                    if on_truncated is not None:
+                        return on_truncated(text)
                     raise RuntimeError(
                         "Local model reached the output-token limit without finishing; "
                         "inspect its response, EOS settings, and chat template. "
@@ -128,7 +133,8 @@ def openai_chat_text(client, *, attempts: int = 3,
 
 
 def gemma_chat_text(config: dict, *, messages: list[dict],
-                    max_tokens: int | None = None, attempts: int = 2) -> str:
+                    max_tokens: int | None = None, attempts: int = 2,
+                    on_truncated: Callable[[str], str] | None = None) -> str:
     """Bound local generation output and retry through the same served model."""
     model = config.get("model", "gemma-3-finetuned-merged-bf16")
     timeout = float(config.get("timeout_seconds", 600))
@@ -162,6 +168,7 @@ def gemma_chat_text(config: dict, *, messages: list[dict],
     try:
         return openai_chat_text(
             client, attempts=attempts, timeout_seconds=timeout, reject_truncated=True,
+            on_truncated=on_truncated,
             model=model, messages=messages, max_tokens=token_limit,
             **request,
         )
