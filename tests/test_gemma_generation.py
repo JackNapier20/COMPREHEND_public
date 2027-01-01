@@ -10,6 +10,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from common_summary_generation.summarize import generate_summary
+from evaltree.prompts import SUMMARY_PROMPT, SUMMARY_SYSTEM
+from evaltree.summarize import generate_cluster_summary, summarize_tree
 from llm_utils import call_with_deadline, gemma_chat_text
 from retrieval.blossom_matching import _extract_main_idea_llm, extract_main_ideas
 from tree import Level, Node, Tree
@@ -171,6 +173,54 @@ class GemmaGenerationTests(unittest.TestCase):
             "You will be given a text. Extract the single most important main idea "
             "in one short sentence.\nReturn only that sentence.\nText:\nC"
         ))
+
+    @patch("llm_utils.OpenAI")
+    def test_evaltree_copy_fallback_logs_the_node_and_preserves_greedy_prompt(self, openai):
+        client = openai.return_value
+        client.chat.completions.create.return_value = SimpleNamespace(
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="Writing poetry"), finish_reason="stop",
+            )],
+        )
+        target = Node(id=334, children=[0, 1])
+        saved = Node(id=457, children=[2], summary="Reading research")
+        tree = Tree(levels=[
+            Level(level=0, nodes=[
+                Node(id=0, capability="Writing poetry"),
+                Node(id=1, capability="Writing prose"),
+                Node(id=2, capability="Evaluating papers"),
+            ]),
+            Level(level=1, nodes=[target, saved]),
+        ])
+        with redirect_stdout(StringIO()) as log:
+            summarize_tree(
+                tree, "gemma", {"gemma": self.config}, only_node_ids={334},
+            )
+        self.assertEqual(target.summary, "Writing poetry")
+        self.assertEqual(target.prompt, target.summary)
+        self.assertEqual(saved.summary, "Reading research")
+        self.assertEqual(tree.config["gemma_evaltree_verbatim_fallback_node_ids"], [334])
+        self.assertIn("Gemma EvalTree verbatim fallback: node_id=334", log.getvalue())
+        prompt = SUMMARY_PROMPT.format(descriptions="- Writing poetry\n- Writing prose")
+        system = (SUMMARY_SYSTEM + "\nCRITICAL: DO NOT copy the input descriptions "
+                  "verbatim. You must synthesize them into a new gerund phrase.")
+        calls = client.chat.completions.create.call_args_list
+        self.assertEqual(len(calls), 3)
+        for call in calls:
+            self.assertEqual(call.kwargs["temperature"], 0)
+            self.assertEqual(call.kwargs["messages"], [
+                {"role": "user", "content": system + "\n\n" + prompt},
+            ])
+
+    @patch("evaltree.summarize.generate_text")
+    def test_evaltree_fallback_yields_to_synthesis_and_other_providers_remain_strict(self, generate):
+        descriptions = ["Writing poetry", "Writing prose"]
+        generate.side_effect = ["Writing poetry", "Writing literature"]
+        self.assertEqual(generate_cluster_summary(
+            descriptions, "gemma", allow_verbatim_fallback=True,
+        ), "Writing literature")
+        generate.side_effect = ["Writing poetry"] * 3
+        self.assertEqual(generate_cluster_summary(descriptions, "claude"), "Unknown capability")
 
     @patch("retrieval.blossom_matching.gemma_chat_text")
     def test_one_item_batches_use_plain_text_without_json_round_trip(self, generate):
